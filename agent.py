@@ -16,6 +16,7 @@ if env_path.exists():
 MODEL = "anthropic/claude-sonnet-4.6"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 API_KEY = os.environ["OPENROUTER_API_KEY"]
+MAX_OUTPUT = 10_000  # max chars returned from a tool call
 
 SYSTEM = "You are a coding agent. Use your tools to explore and modify the codebase. Be concise."
 
@@ -30,7 +31,10 @@ def run_tool(name, args):
     try:
         if name=="bash":
             r = subprocess.run(args["command"], shell=True, capture_output=True, text=True, timeout=30)
-            return (r.stdout + r.stderr).strip() or "(no output)"
+            out = (r.stdout + r.stderr).strip() or "(no output)"
+            if len(out) > MAX_OUTPUT:
+                out = f"[...truncated, showing last {MAX_OUTPUT} of {len(out)} chars...]\n" + out[-MAX_OUTPUT:]
+            return out
     except Exception as e:
         return f"Error: {e}"
 
