@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+
+"""mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependenceis."""
+import json, os, pathlib, subprocess, sys
+from urllib.request import Request, urlopen
+
+# load .env file if present
+env_path = pathlib.Path(__file__).parent / ".env"
+if env_path.exists():
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k,v = line.split("=", 1)
+            os.environ.setdefault(k.strip(),v.strip().strip("\"'"))
+
+MODEL = "anthropic/claude-sonnet-4.6"
+API_URL = "https://openrouter.ai/api/v1/chat/completions"
+API_KEY = os.environ["OPENROUTER_API_KEY"]
+
+SYSTEM = "You are a coding agent. Use your tools to explore and modify the codebase. Be concise."
+
+def tool(name, desc, props, req=None):
+    return {"type": "function", "function": {"name": name, "description": desc, "parameters": {"type": "object", "properties": props, "required": req or list(props)}}}
+
+TOOLS = [
+    tool("bash", "Run a shell command and return output", {"command": {"type": "string"}}),
+]
+
+def run_tool(name, args):
+    try:
+        if name=="bash":
+            r = subprocess.run(args["command"], shell=True, capture_output=True, text=True, timeout=30)
+            return (r.stdout + r.stderr).strip() or "(no output)"
+    except Exception as e:
+        return f"Error: {e}"
+
+def call_model(messages):
+    body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
+    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
+    return json.loads(urlopen(Request(API_URL, data=body, headers=headers)).read())["choices"][0]["message"]
+
+def main():
+    messages=[{"role": "system", "content": SYSTEM}]
+    while True:
+        try:
+            prompt = input("\033[36m>\033[0m ")
+        except (KeyboardInterrupt, EOFError):
+            print(); break
+        if not prompt.strip():
+            continue
+        messages.append({"role": "user", "content": prompt})
+        while True:
+            reply = call_model(messages)
+            messages.append(reply)
+            if not reply.get("tool_calls"):
+                print(f"\n{reply.get('content', '')}\n")
+                break
+            for tc in reply["tool_calls"]:
+                name = tc["function"]["name"]
+                args = json.loads(tc["function"]["arguments"])
+                short_args = ", ".join(f"{k}={repr(v)[:50]}" for k,v in args.items())
+                print(f"    \033[33m    {name}\033[0m({short_args})")
+                result=run_tool(name, args)
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
+
+if __name__ == "__main__":
+    main()
