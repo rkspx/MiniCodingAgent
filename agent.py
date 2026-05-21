@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
-"""mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependenceis."""
-import json, os, pathlib, subprocess, sys
+"""mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependencies."""
+import json, os, pathlib, subprocess
 from urllib.request import Request, urlopen
 
 # load .env file if present
