@@ -102,6 +102,9 @@ mini-agent/
 
 ---
 
+## Vibe coding disclaimer
+I wrote the code myself manually at first, using common examples found on the Internet, then I used this to improve its own code over time. The main purpose of this project is to educate myself about LLM Agents. I don't claim to own any of these code, use anything on this repository at your own risk.
+
 ## License
 
 MIT
