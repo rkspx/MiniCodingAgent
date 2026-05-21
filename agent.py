@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependencies."""
-import json, os, pathlib, subprocess, time
+import json, os, pathlib, re, subprocess, time
 from urllib.request import Request, urlopen
 from urllib.error   import HTTPError, URLError
 
@@ -30,9 +30,21 @@ TOOLS = [
     tool("bash", "Run a shell command and return output", {"command": {"type": "string"}}),
 ]
 
+DESTRUCTIVE = re.compile(
+    r"\brm\b|\bmv\b|\bdd\b|\bchmod\b|\bchown\b|\btruncate\b"
+    r"|\bshred\b|\bmkfs\b|\bwipefs\b|>[^>]|\bsudo\b"
+)
+
+def is_destructive(command):
+    return bool(DESTRUCTIVE.search(command))
+
 def run_tool(name, args):
     try:
         if name=="bash":
+            if is_destructive(args["command"]):
+                print(f"\n\033[31m[!] Destructive command detected:\033[0m {args['command']}")
+                if input("    Allow? [y/N] ").strip().lower() != "y":
+                    return "User rejected the command."
             r = subprocess.run(args["command"], shell=True, capture_output=True, text=True, timeout=30)
             out = (r.stdout + r.stderr).strip() or "(no output)"
             if len(out) > MAX_OUTPUT:
