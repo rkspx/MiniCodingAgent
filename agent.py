@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependencies."""
-import json, os, pathlib, re, subprocess, time
+import json, os, pathlib, re, subprocess, sys, time
 from urllib.request import Request, urlopen
 from urllib.error   import HTTPError, URLError
 
@@ -63,16 +63,17 @@ def trim_messages(messages):
     return system + rest
 
 def call_model(messages):
-    body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
+    body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS, "stream": True}).encode()
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            return json.loads(urlopen(Request(API_URL, data=body, headers=headers)).read())["choices"][0]["message"]
+            response = urlopen(Request(API_URL, data=body, headers=headers))
+            return _read_stream(response)
         except HTTPError as e:
             err = f"HTTP {e.code}: {e.reason}"
             if e.code in (429, 500, 502, 503, 504) and attempt < MAX_RETRIES:
                 wait = 2 ** attempt
-                print(f"\n\033[31m[API error: {err}, retrying in {wait}s...\033[0m")
+                print(f"\n\033[31m[API error: {err}, retrying in {wait}s...]\033[0m")
                 time.sleep(wait)
             else:
                 raise RuntimeError(f"API error: {err}") from e
@@ -83,6 +84,47 @@ def call_model(messages):
                 time.sleep(wait)
             else:
                 raise RuntimeError(f"Network error: {e.reason}") from e
+
+def _read_stream(response):
+    """Consume an SSE stream, print content tokens live, return a message dict."""
+    content_parts = []
+    tool_calls_map = {}  # index -> {id, name, arguments}
+    printed_newline = False
+
+    for raw in response:
+        line = raw.decode().strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        delta = json.loads(data)["choices"][0].get("delta", {})
+
+        # Stream content tokens to stdout
+        if token := delta.get("content"):
+            if not printed_newline:
+                print()  # leading newline before first token
+                printed_newline = True
+            print(token, end="", flush=True)
+            content_parts.append(token)
+
+        # Accumulate streamed tool call chunks
+        for tc in delta.get("tool_calls", []):
+            i = tc["index"]
+            if i not in tool_calls_map:
+                tool_calls_map[i] = {"id": tc.get("id",""), "type": "function",
+                                     "function": {"name": "", "arguments": ""}}
+            if fn := tc.get("function", {}):
+                tool_calls_map[i]["function"]["name"]      += fn.get("name", "")
+                tool_calls_map[i]["function"]["arguments"] += fn.get("arguments", "")
+
+    if printed_newline:
+        print()  # trailing newline after streamed content
+
+    message = {"role": "assistant", "content": "".join(content_parts) or None}
+    if tool_calls_map:
+        message["tool_calls"] = [tool_calls_map[i] for i in sorted(tool_calls_map)]
+    return message
 
 def main():
     messages=[{"role": "system", "content": SYSTEM}]
@@ -98,7 +140,7 @@ def main():
             reply = call_model(trim_messages(messages))
             messages.append(reply)
             if not reply.get("tool_calls"):
-                print(f"\n{reply.get('content', '')}\n")
+                print()  # blank line after streamed response
                 break
             for tc in reply["tool_calls"]:
                 name = tc["function"]["name"]
