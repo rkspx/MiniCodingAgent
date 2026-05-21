@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 
 """mini-agent: an AI coding agent in ~60 lines. No frameworks, no dependencies."""
-import json, os, pathlib, subprocess
+import json, os, pathlib, subprocess, time
 from urllib.request import Request, urlopen
+from urllib.error   import HTTPError, URLError
 
 # load .env file if present
 env_path = pathlib.Path(__file__).parent / ".env"
@@ -18,6 +19,7 @@ API_URL = "https://openrouter.ai/api/v1/chat/completions"
 API_KEY = os.environ["OPENROUTER_API_KEY"]
 MAX_OUTPUT  = 10_000  # max chars returned from a tool call
 MAX_MESSAGES = 50     # sliding window: max messages kept (excluding system prompt)
+MAX_RETRIES  = 3      # number of API retry attempts on transient errors
 
 SYSTEM = "You are a coding agent. Use your tools to explore and modify the codebase. Be concise."
 
@@ -51,7 +53,24 @@ def trim_messages(messages):
 def call_model(messages):
     body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
-    return json.loads(urlopen(Request(API_URL, data=body, headers=headers)).read())["choices"][0]["message"]
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            return json.loads(urlopen(Request(API_URL, data=body, headers=headers)).read())["choices"][0]["message"]
+        except HTTPError as e:
+            err = f"HTTP {e.code}: {e.reason}"
+            if e.code in (429, 500, 502, 503, 504) and attempt < MAX_RETRIES:
+                wait = 2 ** attempt
+                print(f"\n\033[31m[API error: {err}, retrying in {wait}s...\033[0m")
+                time.sleep(wait)
+            else:
+                raise RuntimeError(f"API error: {err}") from e
+        except URLError as e:
+            if attempt < MAX_RETRIES:
+                wait = 2 ** attempt
+                print(f"\n\033[31m[Network error: {e.reason}, retrying in {wait}s...]\033[0m")
+                time.sleep(wait)
+            else:
+                raise RuntimeError(f"Network error: {e.reason}") from e
 
 def main():
     messages=[{"role": "system", "content": SYSTEM}]
