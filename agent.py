@@ -16,7 +16,8 @@ if env_path.exists():
 MODEL = "anthropic/claude-sonnet-4.6"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 API_KEY = os.environ["OPENROUTER_API_KEY"]
-MAX_OUTPUT = 10_000  # max chars returned from a tool call
+MAX_OUTPUT  = 10_000  # max chars returned from a tool call
+MAX_MESSAGES = 50     # sliding window: max messages kept (excluding system prompt)
 
 SYSTEM = "You are a coding agent. Use your tools to explore and modify the codebase. Be concise."
 
@@ -38,6 +39,15 @@ def run_tool(name, args):
     except Exception as e:
         return f"Error: {e}"
 
+
+def trim_messages(messages):
+    """Keep the system prompt + the most recent MAX_MESSAGES messages."""
+    system = [m for m in messages if m["role"] == "system"]
+    rest   = [m for m in messages if m["role"] != "system"]
+    if len(rest) > MAX_MESSAGES:
+        rest = rest[-MAX_MESSAGES:]
+    return system + rest
+
 def call_model(messages):
     body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
@@ -54,7 +64,7 @@ def main():
             continue
         messages.append({"role": "user", "content": prompt})
         while True:
-            reply = call_model(messages)
+            reply = call_model(trim_messages(messages))
             messages.append(reply)
             if not reply.get("tool_calls"):
                 print(f"\n{reply.get('content', '')}\n")
