@@ -1,4 +1,4 @@
-# 🤖 mini-agent
+# mini-agent
 
 A minimal AI coding agent in a single Python file (~150 lines). No frameworks, no third-party dependencies — just the standard library and an [OpenRouter](https://openrouter.ai) API key.
 
@@ -6,12 +6,12 @@ A minimal AI coding agent in a single Python file (~150 lines). No frameworks, n
 
 ## Features
 
-- 🐚 **Bash tool** — the agent can run shell commands to explore and modify your codebase
-- 🔴 **Destructive command guard** — prompts for confirmation before running dangerous commands (e.g. `rm`, `mv`, `sudo`, redirects, etc.)
-- 🌊 **Streaming output** — model responses are printed token-by-token for a live feel
-- 🔁 **Exponential backoff retries** — automatically retries on transient API/network errors
-- 🪟 **Sliding window context** — trims old messages to prevent unbounded context growth
-- ✂️ **Tool output truncation** — caps tool output at 10,000 characters to protect the context window
+- **Bash tool** — the agent can run shell commands to explore and modify your codebase
+- **Destructive command guard** — prompts for confirmation before running dangerous commands (e.g. `rm`, `mv`, `sudo`, redirects, etc.)
+- **Streaming output** — model responses are printed token-by-token for a live feel
+- **Exponential backoff retries** — automatically retries on transient API/network errors
+- **Sliding window context** — trims old messages to prevent unbounded context growth
+- **Tool output truncation** — caps tool output at 10,000 characters to protect the context window
 
 ---
 
